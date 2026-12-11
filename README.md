@@ -28,19 +28,25 @@ To rotate: pick a new random token, run `UPDATE users SET password='<new_token>'
 
 ## Deployment
 
-Deploys from GitHub: the server pulls `main` and builds there, per the
+Deploys from GitHub: the server builds from its checkout of `main`, per the
 [deployment policy](https://github.com/tourscale-repos/tourscale-engineering-policies/blob/main/deployment.md).
-Never copy code to the server or build images on your machine. The server has no
-checkout of this repo yet, so there is no approved deploy command until one is set up
-(policy: *Setting up a new Hetzner app*).
+Never copy code to the server or build images on your machine.
 
-It runs as a service inside the shared `/opt/tourscale` stack. Once the checkout
-exists (`<checkout>` below) and the service builds from it, a deploy pulls it and
-rebuilds only this service:
+The checkout is `/opt/tourscale/listmonk-mcp` (cloned 10 Dec 2026 with the read-only deploy key
+`/root/.ssh/id_ed25519_listmonk-mcp`, remote `git@github.com-listmonk-mcp:tourscale-repos/listmonk-mcp.git`).
+Its `.env` is untracked and stays in place. The compose service uses a prebuilt image
+(`ts-listmonk-mcp:latest`, no `build:` entry), so a deploy pulls, builds the image from the
+checkout, then recreates only this service in the shared `tourscale` project:
 
 ```sh
-ssh -t hetzner 'sudo -i sh -c "git -C <checkout> pull --ff-only && cd /opt/tourscale && docker compose -p tourscale -f docker-compose.services.yml up -d --build --no-deps ts-listmonk-mcp"'
+ssh -t hetzner 'sudo -i sh -c "git -C /opt/tourscale/listmonk-mcp pull --ff-only && docker build --pull -t ts-listmonk-mcp:latest /opt/tourscale/listmonk-mcp && cd /opt/tourscale && docker compose -p tourscale -f docker-compose.services.yml up -d --no-deps ts-listmonk-mcp ts-campaigns-listmonk-mcp"'
 ```
+
+`ts-campaigns-listmonk-mcp` (campaigns.tourscale.com, port `127.0.0.1:8096`, env file
+`/opt/tourscale/campaigns-listmonk-mcp/.env`) runs the same image, so a deploy restarts both.
+
+Rollback: before a deploy, `docker tag ts-listmonk-mcp:latest ts-listmonk-mcp:rollback-<date>`; to roll
+back, tag that image `ts-listmonk-mcp:latest` again and rerun the `up -d --no-deps` step.
 
 - Container: `ts-listmonk-mcp` on `tourscale-net`
 - Port: `127.0.0.1:8097` (loopback only)
